@@ -45,7 +45,7 @@ jobs:
             --parameters commands='[
               "set -e",
               "cd /home/ssm-user",
-              "echo 'this is the test file' >> test.dat",
+              "echo this is the test file >> test.dat",
               "docker compose ps",
               "echo Done"
             ]' \

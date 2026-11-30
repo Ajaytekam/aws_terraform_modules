@@ -71,9 +71,7 @@ jobs:
           echo "  STATUS: $STATUS"
           echo "==============================="
           echo "--- STDOUT ---"
-          echo "$STDOUT"
-          echo "--- STDERR ---"
-          echo "$STDERR"
+          echo "$STDOUT" 
 
           # Fail the job if command didn't succeed
           if [ "$STATUS" != "Success" ]; then

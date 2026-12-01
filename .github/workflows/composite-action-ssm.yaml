@@ -1,0 +1,38 @@
+name: Composite Action SSM Demo
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4   # Required so ./.github/actions/ssm-run is available
+
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Test Some Commands
+        uses: ./.github/actions/ssm-run
+        with:
+          instance-id: ${{ secrets.EC2_INSTANCE_ID }}
+          commands: |
+            set -e
+            echo "Hello world"
+            docker ps
+
+      - name: Run Docker PS
+        uses: ./.github/actions/ssm-run
+        with:
+          instance-id: ${{ secrets.EC2_INSTANCE_ID }}
+          commands: |
+            set -e
+            docker ps

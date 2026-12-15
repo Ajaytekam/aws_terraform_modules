@@ -896,3 +896,7 @@ terraform apply
 # Destroy resources when done
 terraform destroy
 ```
+
+## License
+
+This project is licensed under the [MIT License](./LICENSE).

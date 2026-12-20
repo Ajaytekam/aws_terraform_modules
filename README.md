@@ -7,6 +7,7 @@ A modular collection of production-ready, reusable AWS Terraform modules located
 - [Provider Configuration](#provider-configuration)
 - [Available Modules & Sample Usages](#available-modules--sample-usages)
   - [1. Networking & VPC](#1-networking--vpc) (`components/vpc`)
+    - [fck-nat NAT Instance](#fck-nat-nat-instance) (`components/fck_nat`)
   - [2. Storage & Security](#2-storage--security)
     - [S3 Bucket](#s3-bucket) (`components/s3_buckets`)
     - [AWS KMS Key](#aws-kms-key) (`components/kms`)
@@ -98,6 +99,25 @@ module "vpc" {
   tags = {
     Environment = "dev"
     ManagedBy   = "Terraform"
+  }
+}
+```
+
+#### fck-nat NAT Instance
+- **Module:** `components/fck_nat` ([Module Documentation](./components/fck_nat/README.md))
+- **Description:** Low-cost `fck-nat` EC2 NAT instance (`t4g.nano` by default) deployed in a public subnet with `source_dest_check = false`, Elastic IP, scoped private subnet security group, optional SSM role, and private route table `0.0.0.0/0` wiring.
+
+```hcl
+module "fck_nat" {
+  source                  = "github.com/Ajaytekam/aws_terraform_modules//components/fck_nat?ref=main"
+  name                    = "app-fck-nat"
+  vpc_id                  = module.vpc.vpc_id
+  public_subnet_id        = module.vpc.public_subnet_ids[0]
+  private_subnet_ids      = module.vpc.private_subnet_ids
+  private_route_table_ids = [module.vpc.private_route_table_id]
+
+  tags = {
+    Environment = "dev"
   }
 }
 ```

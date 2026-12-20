@@ -19,6 +19,94 @@ Deploys an open-source **`fck-nat`** EC2 instance (Amazon Linux 2023) in a publi
 
 ---
 
+## Architecture: Where `fck-nat` Sits & How It Differs from NAT Gateway
+
+Both **AWS Managed NAT Gateway** and **`fck-nat`** sit inside a **Public Subnet** (because they require a direct route to the Internet Gateway), while serving outbound traffic for instances in **Private Subnets**.
+
+### Traffic Flow Diagram
+
+```text
++-------------------------------------------------------------------------------+
+|                                 AWS VPC                                       |
+|                                                                               |
+|  +-------------------------------+      +----------------------------------+  |
+|  |        Private Subnet         |      |          Public Subnet           |  |
+|  |                               |      |                                  |  |
+|  |  +-------------------------+  |      |  +----------------------------+  |  |
+|  |  |  Private EC2 / ECS / DB |  |      |  |    fck-nat (t4g.nano)      |  |  |
+|  |  |  (No Public IP)         |  |      |  |  - Security Group (VPC in) |  |  |
+|  |  +------------+------------+  |      |  |  - ENI (src/dst check=off) |  |  |
+|  |               |               |      |  |  - Elastic IP (EIP)        |  |  |
+|  +---------------|---------------+      |  +-------------+--------------+  |  |
+|                  |                      +----------------|-----------------+  |
+|  Private Route Table:                                    |                    |
+|  0.0.0.0/0 -> eni-xxxxxx (fck-nat)      Public Route Table:                   |
+|                  |                      0.0.0.0/0 -> igw-xxxxxx               |
+|                  +---------> (1) ------->----------------+-------> (2) -------+---> [ IGW ] ---> Internet
++-------------------------------------------------------------------------------+
+
+  Compare with AWS Managed NAT Gateway:
+  Private Route Table: 0.0.0.0/0 -> nat-xxxxxx (AWS-managed appliance in Public Subnet, no Security Group)
+```
+
+### `fck-nat` vs. AWS Managed NAT Gateway
+
+| Dimension | AWS Managed NAT Gateway | `fck-nat` (`components/fck_nat`) |
+| :--- | :--- | :--- |
+| **Underlying Resource** | AWS-managed multi-host network appliance | EC2 instance (`t4g.nano` default) running Amazon Linux 2023 |
+| **Deployment Location** | Public Subnet | Public Subnet (`public_subnet_id`) |
+| **Private Route Target** | `nat_gateway_id` (`nat-...`) | `network_interface_id` (`eni-...`) |
+| **Source / Dest Check** | Handled transparently by AWS | Explicitly disabled (`source_dest_check = false`) on ENI |
+| **Firewall Controls** | Subnet NACLs only (no Security Groups) | EC2 Security Group + Subnet NACLs |
+| **High Availability** | Built-in AZ redundancy; sub-second failover | Single instance in this module (or ASG + ENI in HA setups, ~30–60s recovery) |
+| **Operational Overhead** | Zero (fully managed by AWS) | Low (you manage EC2 instance lifecycle / AMI updates via SSM) |
+
+---
+
+## Cost Comparison (Typical `us-east-1` Estimate)
+
+| Cost Component | AWS Managed NAT Gateway | `fck-nat` (`t4g.nano`) |
+| :--- | :--- | :--- |
+| **Hourly / Monthly Fixed Cost** | ~$0.045/hr (**~$32.85/month**) per AZ | ~$0.0042/hr (**~$3.07/month**) on-demand |
+| **NAT Data Processing Fee** | **$0.045 / GB** processed | **$0.00 / GB** |
+| **Elastic IP (when attached)** | $0.005/hr (~$3.65/month) | $0.005/hr (~$3.65/month) |
+| **Example: 500 GB/month traffic** | ~$32.85 + $22.50 + $3.65 = **~$59.00/mo** | ~$3.07 + $0.00 + $3.65 = **~$6.72/mo** |
+
+> [!NOTE]
+> Standard AWS **Internet Data Transfer Out** charges and **cross-AZ data transfer** charges ($0.01/GB each direction if your private subnet and `fck-nat` public subnet are in different Availability Zones) apply equally to both options.
+
+---
+
+## Bottlenecks & Limitations
+
+1. **Network Bandwidth & Burst Credits**:
+   - Small EC2 instances (like `t4g.nano` or `t3.nano`) have low baseline network bandwidth (up to **5 Gbps burst** only while network credits last). Sustained multi-Gbps transfers will throttle down to baseline.
+   - *Mitigation*: Scale up `instance_type` (e.g., `c7g.large` / `t4g.medium`) if sustained throughput matters.
+2. **CPU / Packet-per-Second (PPS) Limits**:
+   - Because `fck-nat` performs Linux kernel NAT (`nftables`/`iptables`) on an EC2 CPU, very high connection counts or high PPS workloads (e.g., thousands of concurrent short-lived connections) can saturate a 2-vCPU burstable `nano` instance.
+3. **Single Point of Failure (SPOF) in Standalone Mode**:
+   - This module deploys a **single EC2 instance + ENI** for simplicity and minimal cost. If the instance or underlying host fails, private subnet outbound internet stops until recreated via Terraform (or paired with an ASG in HA mode).
+4. **Cross-AZ Latency & Cost**:
+   - Deploy `public_subnet_id` in the **same Availability Zone** as your primary private subnet to avoid cross-AZ latency and $0.01/GB cross-AZ transfer fees.
+5. **Maintenance Responsibility**:
+   - Unlike a Managed NAT Gateway, you are responsible for periodic AMI refreshes or OS security updates (which can be done via AWS Systems Manager since `enable_ssm = true` by default).
+
+---
+
+## Ideal Use Cases
+
+### Use `fck-nat` when:
+- Building **dev, staging, QA, or sandbox** environments where $33+/mo per NAT Gateway is wasteful.
+- Running **cost-sensitive startups, side projects, or low-to-moderate traffic** workloads (package updates, container pulls, outbound webhook/API calls).
+- You want **Security Group-level visibility/filtering** on outbound NAT traffic.
+
+### Stick with AWS Managed NAT Gateway (`enable_nat_gateway = true`) when:
+- Running **mission-critical production** workloads requiring zero maintenance and managed high availability.
+- Handling **high sustained throughput** (tens of Gbps up to 100 Gbps) or massive connection-per-second spikes.
+- Strict compliance requires zero self-managed EC2 infrastructure in the network data path.
+
+---
+
 ## Usage Examples
 
 ### 1. Paired with `components/vpc` (`enable_nat_gateway = false`)

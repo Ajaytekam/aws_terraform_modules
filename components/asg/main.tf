@@ -68,7 +68,7 @@ locals {
   user_data_final = (
     local.user_data_file_rendered != null && local.user_data_raw_rendered != null && local.user_data_file_rendered != local.user_data_raw_rendered ? (
       "${local.user_data_file_rendered}\n${local.user_data_raw_rendered}"
-    ) : (
+      ) : (
       local.user_data_file_rendered != null ? local.user_data_file_rendered : local.user_data_raw_rendered
     )
   )

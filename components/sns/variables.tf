@@ -1,5 +1,12 @@
-variable "name" { type = string }
-variable "kms_key_id" { type = string; default = "alias/aws/sns" }
+variable "name" {
+  type = string
+}
+
+variable "kms_key_id" {
+  type    = string
+  default = "alias/aws/sns"
+}
+
 variable "subscriptions" {
   description = "Map of subscriptions"
   type = map(object({
@@ -8,4 +15,8 @@ variable "subscriptions" {
   }))
   default = {}
 }
-variable "tags" { type = map(string); default = {} }
+
+variable "tags" {
+  type    = map(string)
+  default = {}
+}

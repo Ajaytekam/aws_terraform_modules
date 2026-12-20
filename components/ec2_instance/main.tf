@@ -83,7 +83,16 @@ locals {
   )
 }
 
-# 2. IAM Role & Instance Profile for AWS Systems Manager (SSM)
+# 2. IAM Role & Instance Profile (Custom Role, Module-Created Role, and/or SSM)
+locals {
+  has_custom_role_config  = var.create_iam_role || length(var.iam_role_policy_arns) > 0 || var.iam_role_policy_json != null
+  external_role_name      = var.iam_role_name != null ? element(split("/", var.iam_role_name), length(split("/", var.iam_role_name)) - 1) : null
+  create_managed_iam_role = var.iam_instance_profile == null && var.iam_role_name == null && (local.has_custom_role_config || local.enable_ssm)
+  create_instance_profile = var.iam_instance_profile == null && (var.iam_role_name != null || local.create_managed_iam_role)
+  managed_role_name       = coalesce(var.custom_iam_role_name, local.has_custom_role_config ? "${var.name}-role" : "${var.name}-ssm-role")
+  managed_profile_name    = local.has_custom_role_config || var.iam_role_name != null ? "${var.name}-profile" : "${var.name}-ssm-profile"
+}
+
 data "aws_iam_policy_document" "ec2_assume_role" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -94,28 +103,53 @@ data "aws_iam_policy_document" "ec2_assume_role" {
   }
 }
 
-resource "aws_iam_role" "ssm" {
-  count              = local.enable_ssm && var.iam_instance_profile == null ? 1 : 0
-  name               = "${var.name}-ssm-role"
-  assume_role_policy = data.aws_iam_policy_document.ec2_assume_role.json
-  tags               = var.tags
+moved {
+  from = aws_iam_role.ssm
+  to   = aws_iam_role.this
+}
+
+resource "aws_iam_role" "this" {
+  count                = local.create_managed_iam_role ? 1 : 0
+  name                 = local.managed_role_name
+  assume_role_policy   = data.aws_iam_policy_document.ec2_assume_role.json
+  permissions_boundary = var.iam_role_permissions_boundary
+  tags                 = var.tags
 }
 
 resource "aws_iam_role_policy_attachment" "ssm" {
-  count      = local.enable_ssm && var.iam_instance_profile == null ? 1 : 0
-  role       = aws_iam_role.ssm[0].name
+  count      = local.create_managed_iam_role && local.enable_ssm ? 1 : 0
+  role       = aws_iam_role.this[0].name
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
-resource "aws_iam_instance_profile" "ssm" {
-  count = local.enable_ssm && var.iam_instance_profile == null ? 1 : 0
-  name  = "${var.name}-ssm-profile"
-  role  = aws_iam_role.ssm[0].name
+resource "aws_iam_role_policy_attachment" "custom" {
+  count      = local.create_managed_iam_role ? length(var.iam_role_policy_arns) : 0
+  role       = aws_iam_role.this[0].name
+  policy_arn = var.iam_role_policy_arns[count.index]
+}
+
+resource "aws_iam_role_policy" "custom" {
+  count  = local.create_managed_iam_role && var.iam_role_policy_json != null ? 1 : 0
+  name   = "${local.managed_role_name}-inline-policy"
+  role   = aws_iam_role.this[0].id
+  policy = var.iam_role_policy_json
+}
+
+moved {
+  from = aws_iam_instance_profile.ssm
+  to   = aws_iam_instance_profile.this
+}
+
+resource "aws_iam_instance_profile" "this" {
+  count = local.create_instance_profile ? 1 : 0
+  name  = local.managed_profile_name
+  role  = var.iam_role_name != null ? local.external_role_name : aws_iam_role.this[0].name
   tags  = var.tags
 }
 
 locals {
-  instance_profile      = var.iam_instance_profile != null ? var.iam_instance_profile : (local.enable_ssm ? aws_iam_instance_profile.ssm[0].name : null)
+  resolved_role_name    = var.iam_role_name != null ? local.external_role_name : try(aws_iam_role.this[0].name, null)
+  instance_profile      = var.iam_instance_profile != null ? var.iam_instance_profile : try(aws_iam_instance_profile.this[0].name, null)
   enable_default_egress = var.allow_all_egress != null ? var.allow_all_egress : length(var.egress_rules) == 0
 }
 

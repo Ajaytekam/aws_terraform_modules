@@ -34,6 +34,7 @@ A modular collection of production-ready, reusable AWS Terraform modules located
     - [IAM Users](#iam-users) (`components/iam_user`)
     - [IAM Custom Policy](#iam-custom-policy) (`components/iam_policy`)
     - [IAM Group](#iam-group) (`components/iam_group`)
+    - [IAM Role](#iam-role) (`components/iam_role`)
     - [GitHub Actions OIDC Provider & Role](#github-actions-oidc-provider--role) (`components/iam_oidc`)
   - [9. Monitoring & Observability](#9-monitoring--observability)
     - [Amazon CloudWatch](#amazon-cloudwatch) (`components/cloudwatch`)
@@ -82,14 +83,15 @@ provider "aws" {
 ---
 
 ### 1. Networking & VPC
-- **Module:** `components/vpc`
-- **Description:** Deploys a VPC with public & private subnets across multiple AZs, Internet Gateway, NAT Gateway, NACLs, and baseline Security Groups.
+- **Module:** `components/vpc` ([Module Documentation](./components/vpc/README.md))
+- **Description:** Deploys a VPC with public & private subnets across multiple AZs, Internet Gateway, optional NAT Gateway (`enable_nat_gateway = true`), NACLs, and baseline Security Groups.
 
 ```hcl
 module "vpc" {
-  source   = "github.com/Ajaytekam/aws_terraform_modules//components/vpc?ref=main"
-  name     = "app-network"
-  vpc_cidr = "10.0.0.0/16"
+  source             = "github.com/Ajaytekam/aws_terraform_modules//components/vpc?ref=main"
+  name               = "app-network"
+  vpc_cidr           = "10.0.0.0/16"
+  # enable_nat_gateway = true # Set to true only when private subnets require outbound internet access
 
   tags = {
     Environment = "dev"
@@ -356,6 +358,30 @@ module "ec2_web" {
   tags = {
     Environment = "prod"
   }
+}
+```
+
+**Option H: Assign Custom IAM Role (Existing Role or Module-Created Role)**
+```hcl
+# Choice 1: Assign an existing IAM role by name (auto-wraps in an Instance Profile)
+module "ec2_existing_role" {
+  source        = "github.com/Ajaytekam/aws_terraform_modules//components/ec2_instance?ref=main"
+  name          = "app-server"
+  vpc_id        = module.vpc.vpc_id
+  subnet_id     = module.vpc.private_subnet_ids[0]
+  iam_role_name = module.ec2_app_role.role_name
+}
+
+# Choice 2: Create a custom IAM role directly with managed/inline policies
+module "ec2_custom_role" {
+  source               = "github.com/Ajaytekam/aws_terraform_modules//components/ec2_instance?ref=main"
+  name                 = "app-server"
+  vpc_id               = module.vpc.vpc_id
+  subnet_id            = module.vpc.public_subnet_ids[0]
+  enable_ssm_public    = true
+  custom_iam_role_name = "app-server-ec2-role"
+  iam_role_policy_arns = ["arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess"]
+  iam_role_policy_json = data.aws_iam_policy_document.custom_permissions.json
 }
 ```
 
@@ -690,6 +716,38 @@ module "iam_group" {
     "arn:aws:iam::aws:policy/ReadOnlyAccess",
     module.s3_read_policy.policy_arn
   ]
+}
+```
+
+#### IAM Role
+- **Module:** `components/iam_role` ([Module Documentation](./components/iam_role/README.md))
+- **Description:** Creates an IAM role with flexible trust policies (AWS services, cross-account/IAM principals with optional External ID & MFA, federated principals, or raw JSON), managed/inline policies, and an optional EC2 instance profile.
+
+```hcl
+module "ec2_app_role" {
+  source                  = "github.com/Ajaytekam/aws_terraform_modules//components/iam_role?ref=main"
+  role_name               = "ec2-app-role"
+  role_description        = "IAM role for application EC2 instances"
+  trusted_role_services   = ["ec2.amazonaws.com"]
+  create_instance_profile = true
+
+  policy_arns = [
+    "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore",
+    module.s3_read_policy.policy_arn
+  ]
+
+  inline_policy_statements = [
+    {
+      sid       = "AllowSecretsRead"
+      effect    = "Allow"
+      actions   = ["secretsmanager:GetSecretValue"]
+      resources = ["arn:aws:secretsmanager:us-east-1:123456789012:secret:app/*"]
+    }
+  ]
+
+  tags = {
+    Environment = "dev"
+  }
 }
 ```
 

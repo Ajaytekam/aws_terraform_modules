@@ -55,6 +55,16 @@ output "iam_instance_profile" {
   value       = local.instance_profile
 }
 
+output "iam_role_name" {
+  description = "The IAM role name associated with the instance (created or assigned via iam_role_name)"
+  value       = local.resolved_role_name
+}
+
+output "iam_role_arn" {
+  description = "The ARN of the IAM role created by this module (null if an external role or instance profile was provided)"
+  value       = try(aws_iam_role.this[0].arn, null)
+}
+
 output "ssm_vpc_endpoint_ids" {
   description = "Map of created SSM VPC Endpoint names to IDs (when enable_ssm_private = true)"
   value       = { for k, v in aws_vpc_endpoint.ssm : k => v.id }

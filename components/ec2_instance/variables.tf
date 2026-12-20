@@ -42,7 +42,43 @@ variable "volume_size" {
 }
 
 variable "iam_instance_profile" {
-  description = "IAM instance profile name to associate with the instance"
+  description = "Existing IAM instance profile name to associate with the instance (takes precedence over iam_role_name and module-created roles)"
+  type        = string
+  default     = null
+}
+
+variable "iam_role_name" {
+  description = "Name (or ARN) of an existing custom IAM role to assign to the EC2 instance. An instance profile wrapping this role will be created automatically."
+  type        = string
+  default     = null
+}
+
+variable "create_iam_role" {
+  description = "Whether to create a new IAM role for this EC2 instance (automatically enabled when iam_role_policy_arns, iam_role_policy_json, or SSM is configured, unless iam_instance_profile or iam_role_name is provided)"
+  type        = bool
+  default     = false
+}
+
+variable "custom_iam_role_name" {
+  description = "Optional custom name for the IAM role created by this module"
+  type        = string
+  default     = null
+}
+
+variable "iam_role_policy_arns" {
+  description = "List of IAM policy ARNs to attach to the custom IAM role created by this module"
+  type        = list(string)
+  default     = []
+}
+
+variable "iam_role_policy_json" {
+  description = "Optional custom inline IAM policy JSON document to attach to the IAM role created by this module"
+  type        = string
+  default     = null
+}
+
+variable "iam_role_permissions_boundary" {
+  description = "Optional ARN of the permissions boundary policy to attach to the IAM role created by this module"
   type        = string
   default     = null
 }

@@ -32,3 +32,13 @@ output "default_security_group_id" {
   description = "ID of the locked-down default security group"
   value       = aws_default_security_group.default.id
 }
+
+output "nat_gateway_id" {
+  description = "ID of the NAT Gateway (null when enable_nat_gateway is false)"
+  value       = try(aws_nat_gateway.this[0].id, null)
+}
+
+output "nat_public_ip" {
+  description = "Public Elastic IP address of the NAT Gateway (null when enable_nat_gateway is false)"
+  value       = try(aws_eip.nat[0].public_ip, null)
+}

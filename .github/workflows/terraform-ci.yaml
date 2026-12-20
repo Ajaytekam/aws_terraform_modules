@@ -1,0 +1,68 @@
+name: Terraform CI (fmt & validate)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "components/**"
+      - ".github/workflows/terraform-ci.yaml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "components/**"
+      - ".github/workflows/terraform-ci.yaml"
+  workflow_dispatch:
+
+jobs:
+  fmt:
+    name: Terraform Format Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+          terraform_wrapper: false
+
+      - name: Check formatting across all modules
+        run: terraform fmt -check -recursive -diff components
+
+  validate:
+    name: Terraform Validate All Modules
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+          terraform_wrapper: false
+
+      - name: Cache Terraform providers
+        uses: actions/cache@v4
+        with:
+          path: ~/.terraform.d/plugin-cache
+          key: ${{ runner.os }}-tf-plugins-${{ hashFiles('components/**/*.tf') }}
+          restore-keys: |
+            ${{ runner.os }}-tf-plugins-
+
+      - name: Initialize and validate every module
+        run: |
+          mkdir -p "$HOME/.terraform.d/plugin-cache"
+          export TF_PLUGIN_CACHE_DIR="$HOME/.terraform.d/plugin-cache"
+
+          failed=0
+          for dir in components/*/; do
+            echo "=== Validating ${dir} ==="
+            (
+              cd "$dir"
+              terraform init -backend=false -input=false -no-color
+              terraform validate -no-color
+            ) || failed=1
+          done
+          exit "$failed"

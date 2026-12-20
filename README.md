@@ -84,14 +84,16 @@ provider "aws" {
 
 ### 1. Networking & VPC
 - **Module:** `components/vpc` ([Module Documentation](./components/vpc/README.md))
-- **Description:** Deploys a VPC with public & private subnets across multiple AZs, Internet Gateway, optional NAT Gateway (`enable_nat_gateway = true`), NACLs, and baseline Security Groups.
+- **Description:** Deploys a VPC with configurable public & private subnets (defaults to 2 public and 1 private subnet), Internet Gateway, optional NAT Gateway (`enable_nat_gateway = true`), NACLs, and baseline Security Groups.
 
 ```hcl
 module "vpc" {
-  source             = "github.com/Ajaytekam/aws_terraform_modules//components/vpc?ref=main"
-  name               = "app-network"
-  vpc_cidr           = "10.0.0.0/16"
-  # enable_nat_gateway = true # Set to true only when private subnets require outbound internet access
+  source               = "github.com/Ajaytekam/aws_terraform_modules//components/vpc?ref=main"
+  name                 = "app-network"
+  vpc_cidr             = "10.0.0.0/16"
+  # public_subnet_count  = 2     # Default: 2 (configurable 0-8)
+  # private_subnet_count = 1     # Default: 1 (configurable 0-8; use >= 2 for RDS/EKS)
+  # enable_nat_gateway   = true  # Set to true only when private subnets require outbound internet access
 
   tags = {
     Environment = "dev"
